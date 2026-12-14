@@ -1,0 +1,93 @@
+name: Krita 6 No AVX
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare tools and source
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory C:\k | Out-Null
+          Set-Location C:\k
+          git clone --depth 1 --branch v6.0.5 https://github.com/KDE/krita.git
+          git clone --depth 1 --branch transition.now/qt6 https://invent.kde.org/packaging/krita-deps-management.git
+          git clone --depth 1 https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities
+          Invoke-WebRequest https://github.com/mstorsjo/llvm-mingw/releases/download/20251118/llvm-mingw-20251118-ucrt-x86_64.zip -OutFile llvm.zip
+          7z x llvm.zip -y
+          Rename-Item llvm-mingw-20251118-ucrt-x86_64 llvm
+          python -m venv PythonEnv
+          .\PythonEnv\Scripts\python.exe -m pip install -r krita-deps-management/requirements.txt -r krita-deps-management/ci-utilities/requirements-windows.txt
+          .\PythonEnv\Scripts\python.exe -m pip install 'cmake==3.31.10' ninja
+      - name: Remove AVX implementations and dispatch branches
+        run: |
+          Set-Location C:\k\krita
+          $p = 'CMakeLists.txt'
+          $s = Get-Content $p -Raw
+          $old = 'ONLY SSE2 SSSE3 SSE4_1 AVX AVX2+FMA'
+          if (!$s.Contains($old)) { throw 'Expected CMake architecture list not found' }
+          $s.Replace($old,'ONLY SSE2 SSSE3 SSE4_1') | Set-Content $p -Encoding utf8
+          $p = 'libs/multiarch/KoMultiArchBuildSupport.h'
+          $s = Get-Content $p -Raw
+          $pattern = '(?s)if \(!disableAVXOptimizations &&\s*xsimd::available_architectures\(\)\.fma3_avx2\).*?\} else if \(xsimd::available_architectures\(\)\.sse4_1\)'
+          if ([regex]::Matches($s,$pattern).Count -ne 1) { throw 'Expected dispatch block not found' }
+          [regex]::Replace($s,$pattern,'if (xsimd::available_architectures().sse4_1)') | Set-Content $p -Encoding utf8
+          git diff --check
+          git diff | Tee-Object C:\k\noavx.patch
+      - name: Fetch KDE binary dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          Set-Location C:\k
+          .\PythonEnv\Scripts\python.exe krita-deps-management/tools/setup-env.py --full-krita-env --branch transition.now/qt6 -v PythonEnv -p C:\k\llvm\bin -p C:\k\llvm\x86_64-w64-mingw32\bin -p C:\k\PythonEnv\Scripts
+          if (!(Test-Path env.bat)) { throw 'Missing generated environment' }
+      - name: Configure and build
+        shell: cmd
+        run: |
+          cd /d C:\k
+          call env.bat
+          if errorlevel 1 exit /b 1
+          set PATH=C:\k\llvm\bin;C:\k\PythonEnv\Scripts;%PATH%
+          cmake -S C:\k\krita -B C:\k\b -G Ninja -DCMAKE_INSTALL_PREFIX=C:/k/_install -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=C:/k/llvm/bin/clang.exe -DCMAKE_CXX_COMPILER=C:/k/llvm/bin/clang++.exe -DBUILD_WITH_QT6=ON -DALLOW_UNSTABLE=QT6 -DBUILD_TESTING=OFF -DINSTALL_BENCHMARKS=OFF -DKRITA_ENABLE_PCH=OFF -DHIDE_SAFE_ASSERTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          if errorlevel 1 exit /b 1
+          C:\k\PythonEnv\Scripts\python.exe -c "import json,re; c=json.load(open(r'C:\k\b\compile_commands.json',encoding='utf-8')); bad=[x['file'] for x in c if re.search(r'(?<!\S)-(?:mavx\S*|mfma\S*|march=native)(?=\s|$)',x.get('command',''))]; print('Unexpected AVX compiler flags:',bad); assert not bad"
+          if errorlevel 1 exit /b 1
+          cmake --build C:\k\b --parallel 4 --target install
+          if errorlevel 1 exit /b 1
+      - name: Package portable ZIP
+        shell: cmd
+        run: |
+          cd /d C:\k
+          call env.bat
+          if errorlevel 1 exit /b 1
+          set MINGW_BIN_DIR=C:\k\llvm\bin
+          set CC=C:\k\llvm\bin\clang.exe
+          set KRITACI_SKIP_SPLIT_DEBUG=True
+          set KRITACI_SKIP_DEBUG_PACKAGE=True
+          C:\k\PythonEnv\Scripts\python.exe krita\packaging\windows\package-complete.py --no-interactive --package-name krita-6.0.5-noavx --src-dir C:\k\krita --deps-install-dir C:\k\_install --krita-install-dir C:\k\_install
+          if errorlevel 1 exit /b 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: krita-6.0.5-noavx
+          path: C:\k\krita-6.0.5-noavx.zip
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-diagnostics
+          path: |
+            C:\k\noavx.patch
+            C:\k\b\CMakeCache.txt
+            C:\k\b\CMakeFiles\CMakeConfigureLog.yaml
+            C:\k\package_complete.log
+          if-no-files-found: ignore
