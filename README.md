@@ -36,7 +36,7 @@ Open Actions → **Krita 6 No AVX** → Run workflow. Enter a Krita version such
 
 The Windows runner fetches upstream sources, KDE binary dependencies, LLVM-MinGW and Python build tools. It compiles with Ninja, checks Python bindings and packages the ZIP. Artifacts include a checksum, source/provenance bundle and diagnostics. Compilation uses ccache 4.14.4 (2 GB maximum), persisted via Actions cache; first build is a cold cache. Cache hits and actual speedup depend on toolchain, sources and headers. Disable caching to troubleshoot.
 
-To prepare a persistent release, run Actions → **Prepare portable release** with the version and successful build run ID. It downloads the exact artifact, checks ZIP integrity and Python files, attaches source and checksums, and creates a draft; it does not replace existing releases. Review the notes, source availability and third-party license/source coverage before publishing. The default run is the original manually tested build.
+To prepare a persistent release, run Actions → **Prepare portable release** with the version and successful build run ID. It downloads the exact artifact, checks ZIP integrity and Python files, attaches source and checksums, and creates a draft; it does not replace existing releases. Review the notes, source availability and third-party license/source coverage before publishing. The default run is the original manually tested build. Maintainers can alternatively commit an explicit request to `.github/release-request.json` on main.
 
 ### Build locally
 
@@ -83,7 +83,7 @@ Actions → **Krita 6 No AVX** → Run workflow. Укажите версию (н
 
 Компиляция выполняется Ninja и LLVM-MinGW; ccache 4.14.4 (до 2 ГБ) сохраняется между запусками через Actions cache. Первый запуск заполняет кэш, ускорение следующих зависит от совпадения исходников, заголовков и компилятора. При проблемах кэш можно отключить. Артефакты содержат ZIP, контрольную сумму, исходники и диагностику.
 
-Для постоянного хранения запустите **Prepare portable release** с версией и ID успешного запуска. Workflow переносит готовый артефакт без пересборки, проверяет ZIP и Python-модули, прикладывает исходники и SHA-256 и создаёт черновик релиза. Перед публикацией следует проверить комплектность исходников и лицензий сторонних компонентов. По умолчанию выбран проверенный запуск № 2.
+Для постоянного хранения запустите **Prepare portable release** с версией и ID успешного запуска. Workflow переносит готовый артефакт без пересборки, проверяет ZIP и Python-модули, прикладывает исходники и SHA-256 и создаёт черновик релиза. Перед публикацией следует проверить комплектность исходников и лицензий сторонних компонентов. По умолчанию выбран проверенный запуск № 2. Альтернативный способ для сопровождающего - коммит явного запроса в `.github/release-request.json` в main.
 
 ### Локальная сборка
 
@@ -103,5 +103,5 @@ pwsh -File .\build.ps1 -Version 6.0.5 -Jobs 4
 
 - [Krita source](https://github.com/KDE/krita) / [KDE GitLab](https://invent.kde.org/graphics/krita) — upstream source and licenses.
 - [KDE dependency recipes](https://invent.kde.org/packaging/krita-deps-management), [CI utilities](https://invent.kde.org/packaging/krita-ci-utilities), [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), [ccache](https://github.com/ccache/ccache).
-- Release source bundles preserve the patched Krita source, patch and available build provenance. Third-party components retain their respective licenses. The historic run lacks exact dependency recipe revisions; review corresponding sources before publishing binaries.
+- Release source bundles preserve the patched Krita source, patch and available build provenance. The standalone build script uses GPL-3.0-or-later (see [LICENSE](LICENSE)); upstream and third-party components retain their respective licenses. The historic run lacks exact dependency recipe revisions; review corresponding sources before publishing binaries.
 - This project is independent of KDE and the Krita Foundation. Krita is their project; please report build-specific issues here, not to upstream.
