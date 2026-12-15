@@ -25,7 +25,7 @@ Verified build: [Actions run #2](https://github.com/mikeprass/krita-noavx/action
 
 ### Download and run
 
-1. Open [Releases](https://github.com/mikeprass/krita-noavx/releases) and download the portable `krita-<version>-noavx.zip` if a published release is available. The tested build is also available as an [Actions artifact](https://github.com/mikeprass/krita-noavx/actions/runs/49391675581/artifacts/16816437879) while retained (GitHub login may be required).
+1. Open [Releases](https://github.com/mikeprass/krita-noavx/releases) and download the portable `krita-<version>-noavx.zip`.
 2. Compare its SHA-256 against `SHA256SUMS.txt` if supplied: `Get-FileHash .\krita-6.0.5-noavx.zip -Algorithm SHA256`.
 3. Extract to a separate folder; run `bin\krita.exe` inside the extracted Krita folder. Do not overwrite an existing Krita installation. Portable refers to the binary distribution, not necessarily isolated user settings.
 4. If needed, install [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion) separately and enable it from Settings → Configure Krita → Python Plugin Manager. Restart Krita and configure the server.
@@ -36,7 +36,7 @@ Open Actions → **Krita 6 No AVX** → Run workflow. Enter a Krita version such
 
 The Windows runner fetches upstream sources, KDE binary dependencies, LLVM-MinGW and Python build tools. It compiles with Ninja, checks Python bindings and packages the ZIP. Artifacts include a checksum, source/provenance bundle and diagnostics. Compilation uses ccache 4.14.4 (2 GB maximum), persisted via Actions cache; first build is a cold cache. Cache hits and actual speedup depend on toolchain, sources and headers. Disable caching to troubleshoot.
 
-To prepare a persistent release, run Actions → **Prepare portable release** with the version and successful build run ID. It downloads the exact artifact, checks ZIP integrity and Python files, attaches source and checksums, and creates a draft; it does not replace existing releases. If GitHub denies release creation, the `release-ready` artifact still contains the two ZIPs, checksums, release notes and exact target commit for manual upload. Review the notes, source availability and third-party license/source coverage before publishing. The default run is the original manually tested build. Maintainers can alternatively commit an explicit request to `.github/release-request.json` on main.
+After a successful build on the default branch, the same workflow automatically verifies the ZIP, attaches the patched source and checksums, and publishes the release. No token setup, separate workflow, draft approval or manual upload is needed. The `publish_release` switch defaults to enabled; turn it off for build-only testing. An existing public release is never overwritten by a repeated build. The release tag marks the publishing repository revision; the actual binary build revision and KDE package revisions are preserved in its notes and source bundle.
 
 ### Build locally
 
@@ -72,7 +72,7 @@ Krita 6 может не запускаться на процессорах бе�
 
 ### Скачать и запустить
 
-1. Откройте [Releases](https://github.com/mikeprass/krita-noavx/releases) и скачайте `krita-<версия>-noavx.zip`, если релиз опубликован. До окончания срока хранения доступен также [проверенный артефакт Actions](https://github.com/mikeprass/krita-noavx/actions/runs/49391675581/artifacts/16816437879).
+1. Откройте [Releases](https://github.com/mikeprass/krita-noavx/releases) и скачайте `krita-<версия>-noavx.zip`.
 2. При наличии файла `SHA256SUMS.txt` сверьте SHA-256: `Get-FileHash .\krita-6.0.5-noavx.zip -Algorithm SHA256`.
 3. Распакуйте в отдельный каталог и запустите `bin\krita.exe` внутри распакованной папки Krita. Не заменяйте существующую установку. Portable означает отсутствие установщика, но не обязательно изоляцию пользовательских настроек.
 4. При необходимости установите [AI Diffusion](https://github.com/Acly/krita-ai-diffusion), включите его в менеджере Python-плагинов, перезапустите Krita и настройте сервер.
@@ -83,7 +83,7 @@ Actions → **Krita 6 No AVX** → Run workflow. Укажите версию (н
 
 Компиляция выполняется Ninja и LLVM-MinGW; ccache 4.14.4 (до 2 ГБ) сохраняется между запусками через Actions cache. Первый запуск заполняет кэш, ускорение следующих зависит от совпадения исходников, заголовков и компилятора. При проблемах кэш можно отключить. Артефакты содержат ZIP, контрольную сумму, исходники и диагностику.
 
-Для постоянного хранения запустите **Prepare portable release** с версией и ID успешного запуска. Workflow переносит готовый артефакт без пересборки, проверяет ZIP и Python-модули, прикладывает исходники и SHA-256 и создаёт черновик релиза. Если GitHub запрещает создание релиза через API, артефакт `release-ready` сохраняет оба ZIP, контрольные суммы, текст релиза и точный SHA для ручной публикации. Перед публикацией следует проверить комплектность исходников и лицензий сторонних компонентов. По умолчанию выбран проверенный запуск № 2. Альтернативный способ для сопровождающего - коммит явного запроса в `.github/release-request.json` в main.
+После успешной сборки в основной ветке тот же workflow автоматически проверяет ZIP, прикладывает изменённые исходники и SHA-256 и публикует GitHub Release. Дополнительных токенов, отдельного workflow, одобрения черновика или ручной загрузки не требуется. Параметр `publish_release` включён по умолчанию; его можно отключить для проверки сборки. Повторная сборка не заменяет уже опубликованный релиз. Тег обозначает ревизию публикации в данном репозитории; фактическая ревизия сборки и версии пакетов KDE сохраняются в описании и архиве исходников.
 
 ### Локальная сборка
 
@@ -103,5 +103,5 @@ pwsh -File .\build.ps1 -Version 6.0.5 -Jobs 4
 
 - [Krita source](https://github.com/KDE/krita) / [KDE GitLab](https://invent.kde.org/graphics/krita) — upstream source and licenses.
 - [KDE dependency recipes](https://invent.kde.org/packaging/krita-deps-management), [CI utilities](https://invent.kde.org/packaging/krita-ci-utilities), [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), [ccache](https://github.com/ccache/ccache).
-- Release source bundles preserve the patched Krita source, patch and available build provenance. The standalone build script uses GPL-3.0-or-later (see [LICENSE](LICENSE)); upstream and third-party components retain their respective licenses. The historic run lacks exact dependency recipe revisions; review corresponding sources before publishing binaries.
+- Release source bundles preserve the patched Krita source, patch and available build provenance. The standalone build script uses GPL-3.0-or-later (see [LICENSE](LICENSE)); upstream and third-party components retain their respective licenses. The historical build's dependency package revisions were recovered from the build log and are listed in [the provenance manifest](provenance/6.0.5-dependency-revisions.tsv). Source bundles also contain the corresponding KDE recipe snapshots; third-party components retain their own licenses and source references.
 - This project is independent of KDE and the Krita Foundation. Krita is their project; please report build-specific issues here, not to upstream.
