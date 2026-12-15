@@ -36,7 +36,7 @@ Open Actions → **Krita 6 No AVX** → Run workflow. Enter a Krita version such
 
 The Windows runner fetches upstream sources, KDE binary dependencies, LLVM-MinGW and Python build tools. It compiles with Ninja, checks Python bindings and packages the ZIP. Artifacts include a checksum, source/provenance bundle and diagnostics. Compilation uses ccache 4.14.4 (2 GB maximum), persisted via Actions cache; first build is a cold cache. Cache hits and actual speedup depend on toolchain, sources and headers. Disable caching to troubleshoot.
 
-To prepare a persistent release, run Actions → **Prepare portable release** with the version and successful build run ID. It downloads the exact artifact, checks ZIP integrity and Python files, attaches source and checksums, and creates a draft; it does not replace existing releases. Review the notes, source availability and third-party license/source coverage before publishing. The default run is the original manually tested build. Maintainers can alternatively commit an explicit request to `.github/release-request.json` on main.
+To prepare a persistent release, run Actions → **Prepare portable release** with the version and successful build run ID. It downloads the exact artifact, checks ZIP integrity and Python files, attaches source and checksums, and creates a draft; it does not replace existing releases. If GitHub denies release creation, the `release-ready` artifact still contains the two ZIPs, checksums, release notes and exact target commit for manual upload. Review the notes, source availability and third-party license/source coverage before publishing. The default run is the original manually tested build. Maintainers can alternatively commit an explicit request to `.github/release-request.json` on main.
 
 ### Build locally
 
@@ -83,7 +83,7 @@ Actions → **Krita 6 No AVX** → Run workflow. Укажите версию (н
 
 Компиляция выполняется Ninja и LLVM-MinGW; ccache 4.14.4 (до 2 ГБ) сохраняется между запусками через Actions cache. Первый запуск заполняет кэш, ускорение следующих зависит от совпадения исходников, заголовков и компилятора. При проблемах кэш можно отключить. Артефакты содержат ZIP, контрольную сумму, исходники и диагностику.
 
-Для постоянного хранения запустите **Prepare portable release** с версией и ID успешного запуска. Workflow переносит готовый артефакт без пересборки, проверяет ZIP и Python-модули, прикладывает исходники и SHA-256 и создаёт черновик релиза. Перед публикацией следует проверить комплектность исходников и лицензий сторонних компонентов. По умолчанию выбран проверенный запуск № 2. Альтернативный способ для сопровождающего - коммит явного запроса в `.github/release-request.json` в main.
+Для постоянного хранения запустите **Prepare portable release** с версией и ID успешного запуска. Workflow переносит готовый артефакт без пересборки, проверяет ZIP и Python-модули, прикладывает исходники и SHA-256 и создаёт черновик релиза. Если GitHub запрещает создание релиза через API, артефакт `release-ready` сохраняет оба ZIP, контрольные суммы, текст релиза и точный SHA для ручной публикации. Перед публикацией следует проверить комплектность исходников и лицензий сторонних компонентов. По умолчанию выбран проверенный запуск № 2. Альтернативный способ для сопровождающего - коммит явного запроса в `.github/release-request.json` в main.
 
 ### Локальная сборка
 
