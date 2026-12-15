@@ -1,5 +1,8 @@
 name: Prepare portable release
 on:
+  push:
+    branches: [main]
+    paths: ['.github/release-request.json']
   workflow_dispatch:
     inputs:
       version:
@@ -30,6 +33,10 @@ jobs:
           BUILD_RUN: ${{ inputs.build_run }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            VERSION=$(jq -er '.version | strings' .github/release-request.json)
+            BUILD_RUN=$(jq -er '.build_run | strings' .github/release-request.json)
+          fi
           [[ "$VERSION" =~ ^6\.[0-9]{1,3}\.[0-9]{1,3}$ ]]
           [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
           name="krita-$VERSION-noavx"
