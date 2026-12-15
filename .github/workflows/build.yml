@@ -1,5 +1,8 @@
 name: Krita 6 No AVX
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build.yml']
   workflow_dispatch:
     inputs:
       version:
@@ -11,45 +14,55 @@ on:
         description: 'Use ccache for C/C++ compilation'
         type: boolean
         default: true
+      publish_release:
+        description: 'Publish on success (disable for a test-only build)'
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 350
+    env:
+      VERSION: ${{ inputs.version || '6.0.5' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+      - name: Validate requested version
+        shell: pwsh
+        run: |
+          if ($env:VERSION -notmatch '^6\.[0-9]{1,3}\.[0-9]{1,3}$') { throw 'Expected version 6.x.y' }
       - name: Restore compiler cache
-        if: inputs.use_cache
+        if: github.event_name == 'push' || inputs.use_cache
         uses: actions/cache/restore@v5
         with:
           path: C:\krita-ccache
-          key: ${{ runner.os }}-ccache-4.14.4-llvm20251118-py313-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ runner.os }}-ccache-4.14.4-llvm20251118-py313-${{ env.VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ${{ runner.os }}-ccache-4.14.4-llvm20251118-py313-${{ inputs.version }}-
+            ${{ runner.os }}-ccache-4.14.4-llvm20251118-py313-${{ env.VERSION }}-
             ${{ runner.os }}-ccache-4.14.4-llvm20251118-py313-
       - name: Build and package
         shell: pwsh
         env:
-          KRITA_REQUESTED_VERSION: ${{ inputs.version }}
-          USE_CACHE: ${{ inputs.use_cache }}
+          KRITA_REQUESTED_VERSION: ${{ env.VERSION }}
+          USE_CACHE: ${{ github.event_name == 'push' || inputs.use_cache }}
         run: |
           ./build.ps1 -Version $env:KRITA_REQUESTED_VERSION -Jobs 4 -NoCache:($env:USE_CACHE -ne 'true')
       - name: Save compiler cache
-        if: inputs.use_cache && success()
+        if: (github.event_name == 'push' || inputs.use_cache) && success()
         uses: actions/cache/save@v5
         with:
           path: C:\krita-ccache
-          key: ${{ runner.os }}-ccache-4.14.4-llvm20251118-py313-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ runner.os }}-ccache-4.14.4-llvm20251118-py313-${{ env.VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v6
         with:
-          name: krita-${{ inputs.version }}-noavx
+          name: krita-${{ env.VERSION }}-noavx
           path: |
-            C:\k\krita-${{ inputs.version }}-noavx.zip
-            C:\k\krita-${{ inputs.version }}-noavx.zip.sha256
+            C:\k\krita-${{ env.VERSION }}-noavx.zip
+            C:\k\krita-${{ env.VERSION }}-noavx.zip.sha256
           if-no-files-found: error
           compression-level: 0
       - uses: actions/upload-artifact@v6
@@ -68,3 +81,47 @@ jobs:
             C:\k\b\CMakeFiles\CMakeConfigureLog.yaml
             C:\k\package_complete.log
           if-no-files-found: ignore
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: release-${{ inputs.version }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash .github/scripts/publish-release.sh
+  bootstrap_verified_release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: release-6.0.5
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Publish the exact previously tested 6.0.5 build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: '6.0.5'
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BOOTSTRAP: 'true'
+        run: bash .github/scripts/publish-release.sh
