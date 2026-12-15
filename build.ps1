@@ -15,6 +15,7 @@ if (Test-Path C:\k) { throw 'C:\k already exists. Move it aside before running; 
 $env:KRITA_VERSION = $Version
 $env:KRITA_JOBS = "$Jobs"
 $env:KRITA_CACHE_ARGS = ''
+$env:KRITA_CACHE_DIR = ''
 function Invoke-Batch([string]$Name,[string]$Body) {
     $file = "C:\k\$Name.cmd"
     Set-Content -LiteralPath $file -Value ("@echo off"+[Environment]::NewLine+$Body) -Encoding ascii
@@ -48,6 +49,8 @@ if (!$NoCache) {
     $env:CCACHE_DIR = 'C:\krita-ccache'
     $env:CCACHE_MAXSIZE = '2G'
     $env:CCACHE_COMPILERCHECK = 'content'
+    $env:PATH = "$($exe.DirectoryName);$env:PATH"
+    $env:KRITA_CACHE_DIR = $env:CCACHE_DIR
     $env:KRITA_CACHE_ARGS = "-DCMAKE_C_COMPILER_LAUNCHER=$($exe.FullName.Replace('\','/')) -DCMAKE_CXX_COMPILER_LAUNCHER=$($exe.FullName.Replace('\','/'))"
     & $exe.FullName --version
     & $exe.FullName --zero-stats
@@ -57,18 +60,18 @@ $p = 'CMakeLists.txt'
 $s = Get-Content $p -Raw
 $old = 'ONLY SSE2 SSSE3 SSE4_1 AVX AVX2+FMA'
 if (!$s.Contains($old)) { throw 'Expected CMake architecture list not found' }
-$s.Replace($old,'ONLY SSE2 SSSE3 SSE4_1') | Set-Content $p -Encoding utf8
+$s.Replace($old,'ONLY SSE2 SSSE3 SSE4_1') | Set-Content $p -Encoding utf8 -NoNewline
 $p = 'libs/multiarch/KoMultiArchBuildSupport.h'
 $s = Get-Content $p -Raw
 $pattern = '(?s)if \(!disableAVXOptimizations &&\s*xsimd::available_architectures\(\)\.fma3_avx2\).*?\} else if \(xsimd::available_architectures\(\)\.sse4_1\)'
 if ([regex]::Matches($s,$pattern).Count -ne 1) { throw 'Expected dispatch block not found' }
-[regex]::Replace($s,$pattern,'if (xsimd::available_architectures().sse4_1)') | Set-Content $p -Encoding utf8
+[regex]::Replace($s,$pattern,'if (xsimd::available_architectures().sse4_1)') | Set-Content $p -Encoding utf8 -NoNewline
 git diff --check
 git diff --output=C:/k/noavx.patch
 Get-Content C:\k\noavx.patch
 $PSNativeCommandUseErrorActionPreference = $true
 Set-Location C:\k
-.\PythonEnv\Scripts\python.exe krita-deps-management/tools/setup-env.py --full-krita-env --branch transition.now/qt6 -v PythonEnv -p C:\k\llvm\bin -p C:\k\llvm\x86_64-w64-mingw32\bin -p C:\k\PythonEnv\Scripts
+.\PythonEnv\Scripts\python.exe krita-deps-management/tools/setup-env.py --full-krita-env --branch transition.now/qt6 -v PythonEnv -p C:\k\llvm\bin -p C:\k\llvm\x86_64-w64-mingw32\bin -p C:\k\PythonEnv\Scripts | Tee-Object C:\k\dependency-setup.log
 if (!(Test-Path env.bat)) { throw 'Missing generated environment' }
 
 # Preserve upstream source, modifications and dependency recipes for this build.
@@ -89,11 +92,28 @@ git -C C:\k\krita archive --format=zip --prefix=krita/ "--output=$sourceDir\krit
 git -C C:\k\krita-deps-management archive --format=zip --prefix=krita-deps-management/ "--output=$sourceDir\dependency-recipes.zip" HEAD
 git -C C:\k\krita-deps-management\ci-utilities archive --format=zip --prefix=ci-utilities/ "--output=$sourceDir\ci-utilities.zip" HEAD
 
+# Record exact prebuilt KDE package revisions; publish only these filtered lines, never the environment log.
+$packageLines = @(Get-Content C:\k\dependency-setup.log | ForEach-Object {
+    if ($_ -match '##\s+(ext_[\w-]+)\s+-\s+([^ ]+)\s+\(([0-9a-f]{40})\)') {
+        @($Matches[1],$Matches[2],$Matches[3]) -join [char]9
+    }
+} | Sort-Object -Unique)
+if ($packageLines.Count -eq 0) { throw 'No KDE package revisions recorded; refusing an untraceable build' }
+$packageLines | Set-Content "$sourceDir\dependency-revisions.tsv" -Encoding utf8
+$packageRevisions = $packageLines | ForEach-Object { ($_ -split [char]9)[2] } | Sort-Object -Unique
+foreach ($revision in $packageRevisions) {
+    if ($revision -eq $depsCommit) { continue }
+    git -C C:\k\krita-deps-management fetch --no-tags --depth 1 origin $revision
+    git -C C:\k\krita-deps-management archive --format=zip --prefix=krita-deps-management/ "--output=$sourceDir\dependency-recipes-$revision.zip" $revision
+}
+
+
 Invoke-Batch 'configure-build' @'
 cd /d C:\k
 call env.bat
 if errorlevel 1 exit /b 1
 set PATH=C:\k\llvm\bin;C:\k\PythonEnv\Scripts;%PATH%
+if defined KRITA_CACHE_DIR set CCACHE_DIR=%KRITA_CACHE_DIR%
 set PYTHONPATH=C:\k\_install\lib\site-packages;C:\k\PythonEnv\Lib\site-packages;%PYTHONPATH%
 C:\k\PythonEnv\Scripts\python.exe C:\k\krita\cmake\modules\FindSIP.py
 if errorlevel 1 exit /b 1
