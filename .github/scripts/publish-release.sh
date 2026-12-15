@@ -29,7 +29,8 @@ Build revision: $GITHUB_SHA
 The source archive contains patched Krita source, build script, patch, provenance, and KDE dependency recipes and package revisions. See the upstream [Krita source](https://github.com/KDE/krita) and [KDE dependency recipes](https://invent.kde.org/packaging/krita-deps-management) for component sources and licenses.
 
 Неофициальная сборка Krita $VERSION для Windows x64. Распакуйте ZIP и запустите bin/krita.exe. AI Diffusion устанавливается отдельно. Контрольные суммы: SHA256SUMS.txt.
-EOFtest -s "$source_dir/krita-source.zip"
+EOF
+test -s "$source_dir/krita-source.zip"
 test -s "$source_dir/noavx.patch"
 test -s "$source_dir/provenance.txt"
 test -s "$source_dir/dependency-revisions.tsv"
