@@ -1,0 +1,100 @@
+name: Prepare portable release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Krita version'
+        required: true
+        default: '6.0.5'
+        type: string
+      build_run:
+        description: 'Successful build run ID (default: tested 6.0.5)'
+        required: true
+        default: '49391675581'
+        type: string
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Prepare release from existing build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          BUILD_RUN: ${{ inputs.build_run }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^6\.[0-9]{1,3}\.[0-9]{1,3}$ ]]
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          name="krita-$VERSION-noavx"
+          tag="v$VERSION-noavx"
+          info=$(gh run view "$BUILD_RUN" --json headSha,conclusion,workflowName)
+          test "$(jq -r .conclusion <<< "$info")" = success
+          test "$(jq -r .workflowName <<< "$info")" = 'Krita 6 No AVX'
+          head=$(jq -r .headSha <<< "$info")
+          [[ "$head" =~ ^[a-f0-9]{40}$ ]]
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite it."
+            exit 1
+          fi
+          mkdir -p assets source
+          gh run download "$BUILD_RUN" -n "$name" -D assets
+          test -s "assets/$name.zip"
+          # The old, manually verified build predates the source artifact.
+          if [[ "$BUILD_RUN" == 49391675581 && "$VERSION" == 6.0.5 && "$head" == 3ae11e1ef62c765cd2a5458ba6a7389c3ebc7af9 ]]; then
+            gh run download "$BUILD_RUN" -n build-diagnostics -D diagnostics
+            sed 's/\r$//' diagnostics/noavx.patch > source/noavx.patch
+            git clone --depth 1 --branch v6.0.5 https://github.com/KDE/krita.git upstream
+            test "$(git -C upstream rev-parse HEAD)" = 1706bc8e0469b330017001fe9ddf89ddbfe15950
+            git -C upstream apply --check ../source/noavx.patch
+            git -C upstream apply ../source/noavx.patch
+            git -C upstream add -u
+            tree=$(git -C upstream write-tree)
+            git -C upstream archive --format=zip --prefix=krita/ --output="$PWD/source/krita-source.zip" "$tree"
+            git show "$head:.github/workflows/build.yml" > source/original-build.yml
+            printf '%s\n' 'Krita: 1706bc8e0469b330017001fe9ddf89ddbfe15950' "Build workflow: $head" 'LLVM-MinGW: 20251118 UCRT x64' 'Python: 3.13.17' 'SIP: 6.15.3; PyQt6: 6.11.0' 'KDE dependency branch: transition.now/qt6 (exact recipe and binary revisions not recorded in this legacy run)' > source/provenance.txt
+            status='Tested by maintainer on a non-AVX CPU with AI Diffusion 2.0.1 (successful sample generation).'
+          else
+            gh run download "$BUILD_RUN" -n corresponding-source -D source
+            status='Build completed in CI; runtime testing on a non-AVX CPU has not been established by CI.'
+          fi
+          test -s source/krita-source.zip
+          test -s source/noavx.patch
+          test -s source/provenance.txt
+          python - "assets/$name.zip" <<'PY'
+          import sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = [n.lower().replace("\\", "/") for n in z.namelist()]
+              assert any(n.endswith("kritapykrita.dll") for n in names), "Missing Python plugin"
+              assert any(n.endswith("/pykrita/krita.pyd") for n in names), "Missing bindings"
+              assert z.testzip() is None, "Corrupt portable archive"
+          PY
+          (cd source && zip -q -r "../assets/$name-source.zip" .)
+          (cd assets && sha256sum "$name.zip" "$name-source.zip" > SHA256SUMS.txt)
+          rm -f "assets/$name.zip.sha256"
+          cat > notes.md <<EOF
+          Unofficial Windows x64 portable build of Krita $VERSION without AVX/AVX2/FMA dispatch variants.
+          
+          $status
+          
+          Extract the ZIP, then run bin/krita.exe. The AI Diffusion plugin and server/models are not included.
+          
+          Build run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN
+          Build revision: $head
+          
+          Source archive contains the patched Krita source, patch, and available build provenance.
+          Dependency source/build recipes: https://invent.kde.org/packaging/krita-deps-management and https://invent.kde.org/packaging/krita-ci-utilities
+          Upstream: https://github.com/KDE/krita
+          
+          Неофициальная portable-сборка Windows x64 без AVX/AVX2/FMA-вариантов Krita.
+          Распакуйте ZIP и запустите bin/krita.exe. AI Diffusion и его сервер/модели устанавливаются отдельно.
+          Контрольные суммы файлов: SHA256SUMS.txt.
+          EOF
+          gh release create "$tag" assets/* --draft --target "$head" --title "Krita $VERSION No-AVX (Windows x64)" --notes-file notes.md
+          echo "Draft ready: review binary, source and third-party license/source coverage before publishing." >> "$GITHUB_STEP_SUMMARY"
