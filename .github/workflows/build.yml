@@ -1,8 +1,5 @@
 name: Krita 6 No AVX
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/build.yml']
   workflow_dispatch:
     inputs:
       version:
@@ -25,7 +22,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 350
     env:
-      VERSION: ${{ inputs.version || '6.0.5' }}
+      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -43,7 +40,7 @@ jobs:
           [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'build.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count) { $errors | Format-List; throw 'PowerShell syntax errors' }
       - name: Restore compiler cache
-        if: github.event_name == 'push' || inputs.use_cache
+        if: inputs.use_cache
         uses: actions/cache/restore@v5
         with:
           path: C:\krita-ccache
@@ -55,11 +52,11 @@ jobs:
         shell: pwsh
         env:
           KRITA_REQUESTED_VERSION: ${{ env.VERSION }}
-          USE_CACHE: ${{ github.event_name == 'push' || inputs.use_cache }}
+          USE_CACHE: ${{ inputs.use_cache }}
         run: |
           ./build.ps1 -Version $env:KRITA_REQUESTED_VERSION -Jobs 4 -NoCache:($env:USE_CACHE -ne 'true')
       - name: Save compiler cache
-        if: (github.event_name == 'push' || inputs.use_cache) && success()
+        if: inputs.use_cache && success()
         uses: actions/cache/save@v5
         with:
           path: C:\krita-ccache
@@ -90,7 +87,7 @@ jobs:
           if-no-files-found: ignore
   publish:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref_name == github.event.repository.default_branch
+    if: inputs.publish_release && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
