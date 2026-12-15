@@ -15,32 +15,10 @@ source_dir="$work/source"
 binary="$assets/$name.zip"
 srczip="$assets/$name-source.zip"
 notes="$work/notes.md"
-if [[ "${BOOTSTRAP:-false}" == true ]]; then
-    # One-time migration of the exact binary the maintainer runtime-tested.
-    [[ "$VERSION" == 6.0.5 ]]
-    gh run download 49456324001 -n release-ready -D "$assets"
-    (cd "$assets" && sha256sum -c SHA256SUMS.txt)
-    unzip -q "$srczip" -d "$source_dir"
-    cp "$assets/RELEASE-NOTES.md" "$notes"
-    cp "$GITHUB_WORKSPACE/provenance/6.0.5-dependency-revisions.tsv" "$source_dir/dependency-revisions.tsv"
-    # The successful build log records exact revisions for each KDE dependency.
-    # Package the recipe snapshots referenced there, including upstream source URLs and checksums.
-    git init -q "$work/deps"
-    git -C "$work/deps" remote add origin https://invent.kde.org/packaging/krita-deps-management.git
-    while read -r revision; do
-        [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
-        git -C "$work/deps" fetch --depth 1 --no-tags origin "$revision"
-        git -C "$work/deps" archive --format=zip --prefix=krita-deps-management/ \
-          --output="$source_dir/dependency-recipes-$revision.zip" "$revision"
-    done < <(tail -n +2 "$source_dir/dependency-revisions.tsv" | cut -f3 | sort -u)
-    sed -i 's/(exact recipe and binary revisions not recorded in this legacy run)/(package revisions recovered from successful run log; see dependency-revisions.tsv and recipe archives)/' "$source_dir/provenance.txt"
-    printf '\nDependency revisions were recovered from the original build log; the source bundle includes the corresponding KDE dependency recipe snapshots.\n' >> "$notes"
-    rm "$srczip"
-else
-    gh run download "$GITHUB_RUN_ID" -n "$name" -D "$assets"
-    gh run download "$GITHUB_RUN_ID" -n corresponding-source -D "$source_dir"
-    (cd "$assets" && sha256sum -c "$name.zip.sha256")
-    cat > "$notes" <<EOF
+gh run download "$GITHUB_RUN_ID" -n "$name" -D "$assets"
+gh run download "$GITHUB_RUN_ID" -n corresponding-source -D "$source_dir"
+(cd "$assets" && sha256sum -c "$name.zip.sha256")
+cat > "$notes" <<EOF
 Unofficial Windows x64 portable build of Krita $VERSION, without the AVX/AVX2/FMA dispatch variants in Krita itself.
 
 CI compilation and packaging succeeded. Runtime testing on a non-AVX computer is not established by CI. Extract the portable ZIP and run bin/krita.exe. AI Diffusion and its models/server are not included.
@@ -51,9 +29,7 @@ Build revision: $GITHUB_SHA
 The source archive contains patched Krita source, build script, patch, provenance, and KDE dependency recipes and package revisions. See the upstream [Krita source](https://github.com/KDE/krita) and [KDE dependency recipes](https://invent.kde.org/packaging/krita-deps-management) for component sources and licenses.
 
 Неофициальная сборка Krita $VERSION для Windows x64. Распакуйте ZIP и запустите bin/krita.exe. AI Diffusion устанавливается отдельно. Контрольные суммы: SHA256SUMS.txt.
-EOF
-fi
-test -s "$source_dir/krita-source.zip"
+EOFtest -s "$source_dir/krita-source.zip"
 test -s "$source_dir/noavx.patch"
 test -s "$source_dir/provenance.txt"
 test -s "$source_dir/dependency-revisions.tsv"
