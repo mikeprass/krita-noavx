@@ -32,7 +32,11 @@ Verified build: [Actions run #2](https://github.com/mikeprass/krita-noavx/action
 
 ### Build on GitHub
 
-Open Actions → **Krita 6 No AVX** → Run workflow. Enter a Krita version such as `6.0.5` and choose whether to enable compiler caching. The workflow supports 6.x.y tags with the expected upstream code layout; if the source changes, the patch fails rather than silently skipping the fix. Only 6.0.5 has been runtime-tested.
+Open Actions → **Krita 6 No AVX** → Run workflow. Enter a Krita version such as `6.0.5` and choose whether to enable compiler caching. Leave `publish_release` enabled to publish on success. You can also run the same workflow from an authenticated GitHub CLI:
+
+```powershell
+gh workflow run build.yml --repo mikeprass/krita-noavx --ref main -f version=6.0.5 -f use_cache=true -f publish_release=true
+``` The workflow supports 6.x.y tags with the expected upstream code layout; if the source changes, the patch fails rather than silently skipping the fix. Only 6.0.5 has been runtime-tested.
 
 The Windows runner fetches upstream sources, KDE binary dependencies, LLVM-MinGW and Python build tools. It compiles with Ninja, checks Python bindings and packages the ZIP. Artifacts include a checksum, source/provenance bundle and diagnostics. Compilation uses ccache 4.14.4 (2 GB maximum), persisted via Actions cache; first build is a cold cache. Cache hits and actual speedup depend on toolchain, sources and headers. Disable caching to troubleshoot.
 
@@ -50,7 +54,15 @@ pwsh -File .\build.ps1 -Version 6.0.5 -Jobs 4
 # pwsh -File .\build.ps1 -Version 6.0.5 -Jobs 4 -NoCache
 ```
 
-The script requires a **fresh C:\k** directory and refuses to delete an existing one. Move it aside before repeating a build; the separate `C:\krita-ccache` remains available for reuse. Output: `C:\k\krita-6.0.5-noavx.zip`, SHA-256 file, `C:\k\source` and diagnostic files. The same script runs in GitHub Actions. Dependency recipes currently track KDE's `transition.now/qt6` branch; builds are not guaranteed bit-for-bit reproducible. New workflow/cache and standalone execution still require a fresh Windows validation run.
+For **local build and automatic release**, install [GitHub CLI](https://cli.github.com/), authenticate once with `gh auth login` if not already authenticated, then run:
+
+```powershell
+pwsh -File .\build.ps1 -Version 6.0.5 -Jobs 4 -Publish
+```
+
+This uses the authenticated GitHub account, checks the packaged binary, creates a source ZIP and SHA-256, and publishes automatically. The optional `-Repository owner/name` selects a different repository. A published release is never overwritten. Without `-Publish` it only builds locally. No personal access token is required in the repository or script.
+
+The script requires a **fresh C:\k** directory and refuses to delete an existing one. Move it aside before repeating a build; the separate `C:\krita-ccache` remains available for reuse. Output: `C:\k\krita-6.0.5-noavx.zip`, SHA-256 file, `C:\k\source` and diagnostic files. The same script runs in GitHub Actions. Dependency recipes currently track KDE's `transition.now/qt6` branch; builds are not guaranteed bit-for-bit reproducible. The refactored Windows build and cache are being validated; actual compatibility is tested separately on a non-AVX CPU.
 
 ## Русский
 
@@ -79,7 +91,15 @@ Krita 6 может не запускаться на процессорах бе�
 
 ### Сборка через GitHub Actions
 
-Actions → **Krita 6 No AVX** → Run workflow. Укажите версию (например, `6.0.5`) и необходимость кэша. Поддерживаются теги 6.x.y с ожидаемой структурой исходников: при несовпадении патча сборка остановится. На реальном компьютере пока проверена только 6.0.5.
+Actions → **Krita 6 No AVX** → Run workflow. Укажите версию (например, `6.0.5`) и необходимость кэша, оставьте `publish_release` включённым для автоматической публикации.
+
+Тот же запуск через авторизованный GitHub CLI:
+
+```powershell
+gh workflow run build.yml --repo mikeprass/krita-noavx --ref main -f version=6.0.5 -f use_cache=true -f publish_release=true
+```
+
+Поддерживаются теги 6.x.y с ожидаемой структурой исходников: при несовпадении патча сборка остановится. На реальном компьютере пока проверена только 6.0.5.
 
 Компиляция выполняется Ninja и LLVM-MinGW; ccache 4.14.4 (до 2 ГБ) сохраняется между запусками через Actions cache. Первый запуск заполняет кэш, ускорение следующих зависит от совпадения исходников, заголовков и компилятора. При проблемах кэш можно отключить. Артефакты содержат ZIP, контрольную сумму, исходники и диагностику.
 
@@ -97,7 +117,15 @@ pwsh -File .\build.ps1 -Version 6.0.5 -Jobs 4
 # pwsh -File .\build.ps1 -Version 6.0.5 -Jobs 4 -NoCache
 ```
 
-Скрипт требует отсутствия каталога `C:\k` и никогда не удаляет существующий каталог автоматически. Перед повторным запуском переместите его; отдельный `C:\krita-ccache` сохраняется. Результат: `C:\k\krita-6.0.5-noavx.zip`, SHA-256, `C:\k\source` и диагностические файлы. GitHub Actions использует этот же скрипт. Зависимости берутся из изменяемой ветки KDE `transition.now/qt6`, побайтовая воспроизводимость не гарантируется. Новый workflow, кэш и локальный запуск ещё предстоит проверить новой сборкой под Windows.
+Для **локальной сборки и автоматического выпуска релиза** установите [GitHub CLI](https://cli.github.com/) и, если раньше не входили в GitHub через CLI, один раз выполните `gh auth login`. Затем:
+
+```powershell
+pwsh -File .\build.ps1 -Version 6.0.5 -Jobs 4 -Publish
+```
+
+Скрипт сам проверит portable ZIP, сформирует архив исходников и SHA-256, загрузит их и опубликует релиз. Параметр `-Repository owner/name` позволяет выбрать другой репозиторий, к которому есть доступ. Опубликованный релиз не перезаписывается. Без `-Publish` выполняется только локальная сборка. Добавлять токен в репозиторий или скрипт не нужно.
+
+Скрипт требует отсутствия каталога `C:\k` и никогда не удаляет существующий каталог автоматически. Перед повторным запуском переместите его; отдельный `C:\krita-ccache` сохраняется. Результат: `C:\k\krita-6.0.5-noavx.zip`, SHA-256, `C:\k\source` и диагностические файлы. GitHub Actions использует этот же скрипт. Зависимости берутся из изменяемой ветки KDE `transition.now/qt6`, побайтовая воспроизводимость не гарантируется. Обновлённая сборка и кэш проходят проверку; совместимость проверяется отдельно на реальном процессоре без AVX.
 
 ## Upstream and source / Исходники и лицензии
 
