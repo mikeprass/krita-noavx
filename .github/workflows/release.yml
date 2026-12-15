@@ -103,5 +103,24 @@ jobs:
           Распакуйте ZIP и запустите bin/krita.exe. AI Diffusion и его сервер/модели устанавливаются отдельно.
           Контрольные суммы файлов: SHA256SUMS.txt.
           EOF
-          gh release create "$tag" assets/* --draft --target "$head" --title "Krita $VERSION No-AVX (Windows x64)" --notes-file notes.md
-          echo "Draft ready: review binary, source and third-party license/source coverage before publishing." >> "$GITHUB_STEP_SUMMARY"
+          cp notes.md assets/RELEASE-NOTES.md
+          printf '%s\n' "$tag" > assets/RELEASE-TAG.txt
+          printf '%s\n' "$head" > assets/RELEASE-COMMIT.txt
+          echo "Release assets prepared. If the release API is forbidden, download release-ready and create a draft manually." >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve ready-to-upload release assets
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-ready
+          path: assets/*
+          if-no-files-found: error
+          compression-level: 0
+      - name: Create draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(cat assets/RELEASE-TAG.txt)
+          head=$(cat assets/RELEASE-COMMIT.txt)
+          gh release create "$tag" assets/*.zip assets/SHA256SUMS.txt --draft --target "$head" --title "${tag#v} (Windows x64)" --notes-file assets/RELEASE-NOTES.md
+          echo "Draft ready for license/source review and publication." >> "$GITHUB_STEP_SUMMARY"
